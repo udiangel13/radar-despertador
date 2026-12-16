@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: '7,37 * * * *'   # respaldo: si la cadena se corta, GitHub la vuelve a encender
   workflow_dispatch:
+    inputs:
+      probar:
+        description: Arranca el radar una vez ya (prueba de la cadena completa)
+        type: boolean
+        default: false
 
 concurrency:
   group: despertador
@@ -25,7 +30,13 @@ jobs:
         run: |
           gh api repos/udiangel13/radar-acciones --jq .full_name
           gh run list -R udiangel13/radar-acciones --workflow radar.yml --limit 1 --json status --jq length
+      - name: Prueba de arranque
+        if: inputs.probar
+        env:
+          GH_TOKEN: ${{ secrets.RADAR_PAT }}
+        run: gh workflow run radar.yml -R udiangel13/radar-acciones --ref main && echo "arranque de prueba enviado"
       - name: Reloj
+        if: ${{ !inputs.probar }}
         env:
           GH_TOKEN: ${{ secrets.RADAR_PAT }}
           REPO: udiangel13/radar-acciones
@@ -55,7 +66,7 @@ jobs:
             sleep "$espera"
           done
       - name: Encadenar el siguiente turno
-        if: always()
+        if: ${{ always() && !inputs.probar }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run despertador.yml -R "${{ github.repository }}" --ref main
