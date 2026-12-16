@@ -19,6 +19,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
+      - name: Probar llave
+        env:
+          GH_TOKEN: ${{ secrets.RADAR_PAT }}
+        run: |
+          gh api repos/udiangel13/radar-acciones --jq .full_name
+          gh run list -R udiangel13/radar-acciones --workflow radar.yml --limit 1 --json status --jq length
       - name: Reloj
         env:
           GH_TOKEN: ${{ secrets.RADAR_PAT }}
