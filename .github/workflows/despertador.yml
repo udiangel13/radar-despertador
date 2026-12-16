@@ -1,0 +1,55 @@
+name: Despertador del radar
+# Reloj gratis (repo público) que arranca el radar privado a la hora exacta cuando la Mac
+# no está activa. No contiene código ni datos del radar.
+on:
+  schedule:
+    - cron: '7,37 * * * *'   # respaldo: si la cadena se corta, GitHub la vuelve a encender
+  workflow_dispatch:
+
+concurrency:
+  group: despertador
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  reloj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Reloj
+        env:
+          GH_TOKEN: ${{ secrets.RADAR_PAT }}
+          REPO: udiangel13/radar-acciones
+        run: |
+          set -u
+          fin=$(( $(date +%s) + 335*60 ))
+          while [ "$(date +%s)" -lt "$fin" ]; do
+            dia=$(TZ=America/New_York date +%u)
+            hm=$((10#$(TZ=America/New_York date +%H%M)))
+            paso=1800
+            if [ "$dia" -le 5 ] && [ "$hm" -ge 700 ] && [ "$hm" -lt 2000 ]; then
+              if [ "$hm" -ge 900 ] && [ "$hm" -lt 1600 ]; then paso=900; fi
+              latido=$(gh api "repos/$REPO/contents/latido.txt?ref=estado-nube" --jq .content 2>/dev/null | base64 -d 2>/dev/null | tr -d '\n' || true)
+              edad=$(python3 -c "import sys,datetime as d
+          try:
+              t=d.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00')); print(int((d.datetime.now(d.timezone.utc)-t).total_seconds()//60))
+          except Exception: print(9999)" "$latido")
+              ocupado=$(gh run list -R "$REPO" --workflow radar.yml --limit 5 --json status --jq '[.[]|select(.status!="completed")]|length' 2>/dev/null || echo 0)
+              echo "$(TZ=America/New_York date '+%F %H:%M') ET | latido Mac hace ${edad} min | corridas activas: ${ocupado}"
+              if [ "$edad" -ge 25 ] && [ "$ocupado" = "0" ]; then
+                gh workflow run radar.yml -R "$REPO" --ref main && echo "→ radar de la nube arrancado"
+              fi
+            fi
+            ahora=$(date +%s)
+            espera=$(( paso - (ahora % paso) + 90 ))   # alineado al reloj, 1.5 min después de :00/:15/:30/:45
+            [ $(( ahora + espera )) -ge "$fin" ] && break
+            sleep "$espera"
+          done
+      - name: Encadenar el siguiente turno
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run despertador.yml -R "${{ github.repository }}" --ref main
