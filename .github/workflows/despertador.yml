@@ -12,7 +12,7 @@ on:
         default: false
 
 concurrency:
-  group: despertador
+  group: despertador-${{ inputs.probar && 'prueba' || 'reloj' }}
   cancel-in-progress: false
 
 permissions:
